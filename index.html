@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#071410" />
+    <meta name="description" content="一棵可以收藏冬日回忆的粒子圣诞树。" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <title>冬日留影 · 圣诞回忆相册</title>
+  </head>
+  <body>
+    <div class="app" id="app" data-state="tree">
+      <header class="masthead">
+        <div class="brand">
+          <span class="brand-mark"><i data-icon="trees"></i></span>
+          <span>冬日留影<small>WINTER KEEPSAKES</small></span>
+        </div>
+        <nav class="tools" aria-label="相册工具">
+          <button class="tool icon-button" id="music-button" type="button" aria-label="播放音乐" title="播放音乐" aria-pressed="false">
+            <i data-icon="volume-off"></i>
+          </button>
+          <button class="tool icon-button" id="camera-button" type="button" aria-label="启用手势" title="启用手势" aria-pressed="false">
+            <i data-icon="hand"></i>
+          </button>
+          <button class="tool edit-button" id="edit-button" type="button">
+            <i data-icon="images"></i><span>编辑相册</span>
+          </button>
+        </nav>
+      </header>
+
+      <main class="hero">
+        <section class="intro" aria-labelledby="page-title">
+          <p class="eyebrow"><i data-icon="sparkle"></i> 圣诞回忆相册</p>
+          <h1 id="page-title">把回忆，<br /><span>藏进圣诞树</span></h1>
+          <p class="intro-copy" id="intro-copy">轻触散开星光，翻开藏在树里的拍立得。<br class="desktop-break" />把想留住的冬日瞬间，放进属于你的相册。</p>
+          <button class="primary-button" id="toggle-mode" type="button" aria-pressed="false" aria-controls="photo-gallery">
+            <i data-icon="sparkles"></i><span>散开星光</span><i class="button-arrow" data-icon="arrow-up-right"></i>
+          </button>
+        </section>
+
+        <section class="stage" id="stage" aria-label="互动粒子圣诞树">
+          <div class="scene" id="scene" aria-hidden="true"></div>
+          <div class="photos" id="photo-gallery" aria-label="拍立得相框" inert></div>
+          <p class="scene-note" id="scene-note" hidden>当前设备无法显示粒子动画，仍可打开相册。</p>
+        </section>
+      </main>
+
+      <footer class="status-bar">
+        <div class="hints" aria-label="操作提示">
+          <span><i data-icon="move-horizontal"></i>拖动旋转</span>
+          <span><i data-icon="mouse"></i><span id="toggle-hint">双击场景切换</span></span>
+        </div>
+        <div class="mode-status" role="status"><span class="status-dot"></span><span id="mode-label">圣诞树聚合态</span></div>
+      </footer>
+      <div class="message" id="message" role="status" hidden></div>
+      <video id="gesture-video" class="gesture-video" playsinline autoplay muted aria-hidden="true"></video>
+    </div>
+
+    <dialog class="viewer" id="viewer" aria-label="拍立得照片详情">
+      <div class="viewer-content">
+        <button type="button" class="icon-button close-button" data-close="viewer" aria-label="关闭照片"><i data-icon="x"></i></button>
+        <figure class="viewer-photo">
+          <img id="viewer-image" alt="" />
+          <figcaption>
+            <span id="viewer-index" class="viewer-index"></span>
+            <h2 id="viewer-title"></h2>
+            <p id="viewer-description"></p>
+          </figcaption>
+        </figure>
+        <div class="viewer-nav">
+          <button type="button" class="icon-button" id="previous-photo" aria-label="上一张"><i data-icon="chevron-left"></i></button>
+          <button type="button" class="icon-button" id="next-photo" aria-label="下一张"><i data-icon="chevron-right"></i></button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="editor" id="editor" aria-labelledby="editor-title">
+      <div class="editor-inner">
+        <div class="editor-heading">
+          <div>
+            <h2 id="editor-title">编辑相册</h2>
+            <p>选择一个相框，替换照片或修改文字。</p>
+          </div>
+          <button type="button" class="icon-button close-button" data-close="editor" aria-label="关闭编辑"><i data-icon="x"></i></button>
+        </div>
+        <div class="editor-tabs" id="editor-tabs" aria-label="选择要编辑的相框"></div>
+        <form id="editor-form">
+          <div class="editor-fields">
+            <div class="editor-upload">
+              <img id="editor-image" alt="所选相框的预览" />
+              <label class="tool upload-button" for="photo-file"><i data-icon="upload"></i>替换照片</label>
+              <input class="visually-hidden" id="photo-file" type="file" accept="image/*" aria-label="替换照片" />
+            </div>
+            <div class="editor-copy">
+              <label for="photo-title">照片标题</label>
+              <input id="photo-title" type="text" maxlength="32" required />
+              <label for="photo-description">文字说明</label>
+              <textarea id="photo-description" rows="4" maxlength="220"></textarea>
+            </div>
+          </div>
+          <p class="editor-status" id="editor-status" role="status"></p>
+          <div class="editor-actions">
+            <span>改动保存到当前浏览器</span>
+            <button class="primary-button" id="save-photos" type="submit"><i data-icon="check"></i><span>保存相册</span></button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+    <audio id="music" loop preload="none" src="./audio/christmas.mp3"></audio>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
