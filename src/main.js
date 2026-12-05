@@ -38,6 +38,7 @@ let draft;
 let dirty = new Set();
 let loadingPhoto = false;
 let saving = false;
+let sceneAvailable = true;
 const photoUrls = new Map();
 
 function imageSource(memory) {
@@ -61,25 +62,64 @@ function applySavedAlbum(saved) {
 }
 
 function renderGallery() {
-  gallery.replaceChildren(...memories.map((memory, index) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'polaroid';
-    button.style.setProperty('--index', index);
-    const image = new Image();
-    image.alt = '';
-    image.src = imageSource(memory);
-    image.decoding = 'async';
-    const title = document.createElement('span');
+  if (!gallery.children.length) {
+    gallery.append(...memories.map((_, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'polaroid';
+      const image = new Image();
+      image.alt = '';
+      image.decoding = 'async';
+      button.append(image, document.createElement('span'));
+      button.addEventListener('click', () => openViewer(index));
+      return button;
+    }));
+  }
+  const photos = memories.map((memory, index) => {
+    const source = imageSource(memory);
+    const [image, title] = gallery.children[index].children;
+    if (image.getAttribute('src') !== source) image.src = source;
     title.textContent = memory.title;
-    button.append(image, title);
-    button.addEventListener('click', () => openViewer(index));
-    return button;
-  }));
+    return { source, title: memory.title };
+  });
+  tree.setPhotos(photos);
+}
+
+function showPhotoFrames(progress, anchors) {
+  const cards = [...gallery.children];
+  if (anchors) {
+    const destinations = cards.map(card => [card.offsetLeft, card.offsetTop, card.offsetWidth, card.offsetHeight]);
+    const depthOrder = anchors.map((anchor, index) => ({ index, depth: anchor.depth }))
+      .sort((a, b) => b.depth - a.depth);
+    depthOrder.forEach(({ index }, depth) => {
+      const card = cards[index];
+      const [x, y, width, height] = destinations[index];
+      const [topLeft, topRight, bottomLeft] = anchors[index].corners;
+      const blend = (start, end) => start + (end - start) * progress;
+      const a = blend((topRight[0] - topLeft[0]) / width, 1);
+      const b = blend((topRight[1] - topLeft[1]) / width, 0);
+      const c = blend((bottomLeft[0] - topLeft[0]) / height, 0);
+      const d = blend((bottomLeft[1] - topLeft[1]) / height, 1);
+      card.style.transform = `matrix(${a},${b},${c},${d},${blend(topLeft[0] - x, 0)},${blend(topLeft[1] - y, 0)})`;
+      card.style.zIndex = depth + 1;
+    });
+  } else if (gallery.classList.contains('is-moving')) {
+    cards.forEach(card => {
+      card.style.removeProperty('transform');
+      card.style.removeProperty('z-index');
+    });
+  }
+  gallery.classList.toggle('is-moving', Boolean(anchors));
+  gallery.classList.toggle('is-shown', Boolean(anchors) || progress === 1);
+  gallery.inert = !scattered || progress !== 1;
 }
 
 const baseIntro = byId('intro-copy').cloneNode(true);
-const tree = createTree(byId('scene'), (available) => { byId('scene-note').hidden = available; });
+const tree = createTree(byId('scene'), (available) => {
+  sceneAvailable = available;
+  byId('scene-note').hidden = available;
+  if (!available) showPhotoFrames(Number(scattered), null);
+}, showPhotoFrames);
 const message = byId('message');
 let messageTimer;
 
@@ -94,7 +134,8 @@ function setScattered(next) {
   if (next === scattered) return;
   scattered = next;
   app.dataset.state = scattered ? 'scatter' : 'tree';
-  gallery.inert = !scattered;
+  if (!scattered) gallery.inert = true;
+  if (!sceneAvailable) showPhotoFrames(Number(scattered), null);
   tree.setScattered(scattered);
   modeButton.setAttribute('aria-pressed', scattered);
   modeButton.querySelector('span').textContent = scattered ? '聚合圣诞树' : '散开星光';
@@ -354,7 +395,7 @@ const camera = createCamera(byId('gesture-video'), (hand) => {
   if (editor.open) return;
   if (hand.action === 'tree') setScattered(false);
   if (hand.action === 'scatter') setScattered(true);
-  if (hand.action === 'photo' && scattered && !viewer.open) openViewer(closestPhoto(hand.x, hand.y));
+  if (hand.action === 'photo' && !gallery.inert && !viewer.open) openViewer(closestPhoto(hand.x, hand.y));
 }, () => {
   setCameraState(false);
   showMessage('手势识别已断开，请重新开启。');

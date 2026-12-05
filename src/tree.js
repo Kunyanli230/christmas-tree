@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { makeOrnaments } from './tree-ornaments.js';
+import { GLOW_LAYER, makeSelectiveBloom, makeStudioEnvironment, supportsHDR } from './tree-lighting.js';
 
 const TAU = Math.PI * 2;
+const TREE_BASE = -8.75;
+const TREE_HEIGHT = 18.9;
+const CROWN_RADIUS = 8.92;
 const palettes = {
-  pine: [0x167543, 0x2c965a, 0x60b676, 0x8ac28a, 0x2c6247, 0xb4bd72],
-  gold: [0xbf7836, 0xe7ab54, 0xffcc73, 0xffe4a2, 0xfff0c2],
-  ornaments: [0xe0553f, 0xaa242d, 0xc83730, 0xffa84e, 0xf9db97],
+  pine: [0x0b3925, 0x1c5c3b, 0x2f8056, 0x48966c, 0x77b190],
   scatter: [0x8bb997, 0x438762, 0x65ad77, 0xf2ca7b, 0xe7ac63, 0xbb5940],
 };
 
@@ -15,23 +18,40 @@ function createRandom(seed) {
   };
 }
 
-function makeCloud(random, compact) {
+// Rear photo slots keep their original radius even when the crown is reshaped.
+function photoAnchorRadius(height, angle) {
+  const tier = (height * 8.15 + 0.12 + 0.10 * Math.sin(angle * 3 + height * 14)) % 1;
+  const branch = 0.86 + 0.14 * (1 - tier) ** 0.65;
+  const edge = 0.965 + 0.038 * Math.sin(angle * 5 + height * 14)
+    + 0.018 * Math.sin(angle * 13 - height * 31);
+  return (0.055 + 6.96 * (1 - height) ** 0.92) * branch * edge;
+}
+
+function crownRadius(height, angle) {
+  const tier = (height * 7 + 0.12 + 0.085 * Math.sin(3 * angle + height * 22)) % 1;
+  const skirt = 0.79 + 0.25 * (1 - tier) ** 0.78;
+  const scallop = 0.99 + 0.056 * Math.sin(5 * angle + height * 18)
+    + 0.024 * Math.sin(11 * angle - height * 31);
+  const roundedFoot = 0.81 + 0.19 * THREE.MathUtils.smoothstep(height, 0, 0.17);
+  return (0.070 + CROWN_RADIUS * (1 - height) ** 0.82) * skirt * scallop * roundedFoot;
+}
+
+function makeCloud(random, compact, cardBounds) {
   const position = [];
   const scatterPosition = [];
   const colors = [];
   const scatterColors = [];
   const sizes = [];
-  const sparkles = [];
   const phases = [];
   const color = new THREE.Color();
+  const point = new THREE.Vector3();
 
   function pick(palette) {
     return palette[Math.floor(random() * palette.length)];
   }
 
-  function addPoint(x, y, z, shade, size, sparkle = 0) {
+  function addPoint(x, y, z, shade, size) {
     position.push(x, y, z);
-    // Each tree point has a second destination consumed by the upstream-style morph shader.
     const angle = random() * TAU;
     const height = random() * 2 - 1;
     const shell = Math.cbrt(random());
@@ -41,67 +61,25 @@ function makeCloud(random, compact) {
     color.setHex(shade).toArray(colors, colors.length);
     color.setHex(pick(palettes.scatter)).toArray(scatterColors, scatterColors.length);
     sizes.push(size);
-    sparkles.push(sparkle);
     phases.push(random());
   }
 
-  const foliageCount = compact ? 16800 : 27000;
+  const foliageCount = compact ? 11800 : 19100;
   for (let i = 0; i < foliageCount; i += 1) {
-    const height = Math.pow(random(), 1.2);
-    const tier = (height * 8.3) % 1;
-    const branch = Math.pow(1 - tier, 1.6);
+    const height = random() ** 1.56;
     const angle = random() * TAU;
-    const scallop = 0.94 + Math.sin(angle * 11 + height * 38) * 0.08;
-    const width = (Math.pow(1 - height, 0.92) * 5.75 + 0.12) * (0.81 + branch * 0.61);
-    const radius = width * scallop * (0.26 + Math.pow(random(), 0.48) * 0.74);
+    const radial = 0.26 + random() ** 0.52 * 0.73;
+    const radius = crownRadius(height, angle) * radial;
+    const branchSag = 0.37 * (1 - height) ** 1.75 * radial ** 2;
+    const y = TREE_BASE + height * TREE_HEIGHT - branchSag + (random() - 0.5) * 0.20 * (1 - height);
+    point.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+    if (cardBounds.some(box => box.containsPoint(point))) continue;
 
     addPoint(
-      Math.cos(angle) * radius,
-      -8.6 + height * 18.9 + (random() - 0.5) * 0.28,
-      Math.sin(angle) * radius,
+      point.x, point.y, point.z,
       pick(palettes.pine),
-      0.045 + random() * 0.095,
+      1.23 + random() * 1.06,
     );
-  }
-
-  const ribbonCount = compact ? 2400 : 4400;
-  for (let i = 0; i < ribbonCount; i += 1) {
-    const height = random();
-    const angle = height * TAU * 4.65 + 0.5;
-    const radius = Math.pow(1 - height, 0.98) * 7.5 + 0.15;
-    const offset = (random() - 0.5) * (0.27 + (1 - height) * 0.33);
-    const large = random() < 0.072;
-    addPoint(
-      Math.cos(angle + offset * 0.12) * (radius + offset),
-      -8.15 + height * 17.85 + offset * 0.64,
-      Math.sin(angle + offset * 0.12) * (radius + offset),
-      pick(palettes.gold),
-      large ? 0.11 + random() * 0.13 : 0.041 + random() * 0.073,
-      large ? 0.9 : 0.17,
-    );
-  }
-
-  for (let i = 0; i < 1960; i += 1) {
-    const height = random() * 0.95;
-    const tier = (height * 8.3) % 1;
-    const angle = random() * TAU;
-    const radius = (Math.pow(1 - height, 0.94) * 5.8 + 0.15) * (0.9 + Math.pow(1 - tier, 1.65) * 0.56);
-    const large = random() < 0.11;
-    addPoint(
-      Math.cos(angle) * radius,
-      -8.3 + height * 18.45,
-      Math.sin(angle) * radius,
-      pick(large ? palettes.ornaments : palettes.gold),
-      large ? 0.23 + random() * 0.25 : 0.06 + random() * 0.13,
-      large ? 0.95 : 0.2,
-    );
-  }
-
-  for (let i = 0; i < 880; i += 1) {
-    const radius = Math.sqrt(random()) * (i % 8 === 0 ? 3.1 : 0.75);
-    const angle = random() * TAU;
-    addPoint(Math.cos(angle) * radius, -10 + random() * 2.4, Math.sin(angle) * radius,
-      pick(palettes.gold), 0.04 + random() * 0.085);
   }
 
   const geometry = new THREE.BufferGeometry();
@@ -110,14 +88,13 @@ function makeCloud(random, compact) {
   geometry.setAttribute('treeColor', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setAttribute('scatterColor', new THREE.Float32BufferAttribute(scatterColors, 3));
   geometry.setAttribute('pointSize', new THREE.Float32BufferAttribute(sizes, 1));
-  geometry.setAttribute('sparkle', new THREE.Float32BufferAttribute(sparkles, 1));
   geometry.setAttribute('phase', new THREE.Float32BufferAttribute(phases, 1));
 
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uMix: { value: 0 },
       uTime: { value: 0 },
-      uScale: { value: 1 },
+      uPixelRatio: { value: 1 },
       uSpread: { value: 1 },
     },
     vertexShader: `
@@ -125,15 +102,13 @@ function makeCloud(random, compact) {
       attribute vec3 treeColor;
       attribute vec3 scatterColor;
       attribute float pointSize;
-      attribute float sparkle;
       attribute float phase;
       uniform float uMix;
       uniform float uTime;
-      uniform float uScale;
+      uniform float uPixelRatio;
       uniform float uSpread;
       varying vec3 vColor;
       varying float vLight;
-      varying float vSparkle;
 
       void main() {
         float mixAmount = smoothstep(phase * 0.14, 0.86 + phase * 0.14, uMix);
@@ -144,25 +119,24 @@ function makeCloud(random, compact) {
         vec4 view = modelViewMatrix * vec4(point, 1.0);
         gl_Position = projectionMatrix * view;
         float twinkle = 0.66 + 0.34 * sin(uTime * (1.25 + phase * 2.5) + phase * 100.0);
-        float scale = mix(1.0 + sparkle * 0.53, 0.66, mixAmount);
-        gl_PointSize = max(1.0, pointSize * uScale * scale * (0.8 + twinkle * 0.32));
-        vColor = mix(treeColor, scatterColor, mixAmount);
-        vLight = (0.54 + twinkle * 0.46) * mix(1.0, 0.58, mixAmount);
-        vSparkle = sparkle * (1.0 - mixAmount * 0.65);
+        float scale = mix(1.0, 0.86, mixAmount);
+        gl_PointSize = pointSize * uPixelRatio * scale * clamp(95.0 / -view.z, 0.89, 1.11);
+        float starLight = pow(smoothstep(-8.3, 10.5, position.y), 2.0)
+          * (1.0 - 0.40 * smoothstep(0.2, 6.0, length(position.xz)));
+        float tipLight = 1.0 - 0.59 * smoothstep(5.2, 10.15, position.y);
+        vec3 litPine = treeColor * (1.0 + starLight * 0.48) + vec3(0.115, 0.067, 0.019) * starLight;
+        vColor = mix(litPine, scatterColor, mixAmount);
+        vLight = (0.59 + twinkle * 0.22) * mix(tipLight + 0.12 * starLight, 0.46, mixAmount);
       }
     `,
     fragmentShader: `
       varying vec3 vColor;
       varying float vLight;
-      varying float vSparkle;
 
       void main() {
-        vec2 p = abs(gl_PointCoord - 0.5);
-        float d = length(p);
-        float dotLight = exp(-17.0 * d * d) * (1.0 - smoothstep(0.36, 0.5, d));
-        float arms = exp(-13.0 * min(p.x, p.y) - 5.0 * max(p.x, p.y))
-          * (1.0 - smoothstep(0.3, 0.49, max(p.x, p.y)));
-        gl_FragColor = vec4(vColor, vLight * (dotLight * 0.69 + vSparkle * arms * 0.18));
+        float d = length(gl_PointCoord - 0.5);
+        gl_FragColor = vec4(vColor, vLight * (1.0 - smoothstep(0.14, 0.48, d)));
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
     `,
@@ -175,15 +149,118 @@ function makeCloud(random, compact) {
   return points;
 }
 
+function makeBranchLights(random, compact, cardBounds) {
+  const positions = [];
+  const colors = [];
+  const sizes = [];
+  const intensities = [];
+  const count = compact ? 1520 : 2660;
+  const pale = new THREE.Color(0xffe9b0);
+  const amber = new THREE.Color(0xe2a040);
+  const pearl = new THREE.Color(0xe1f4cf);
+  const color = new THREE.Color();
+  const point = new THREE.Vector3();
+
+  for (let i = 0; i < count; i += 1) {
+    const level = random() ** 1.36 * 0.985;
+    const angle = random() * TAU;
+    const onBranch = random() < 0.64;
+    const radial = onBranch ? 0.77 + random() * 0.25 : 0.35 + random() * 0.43;
+    const radius = crownRadius(level, angle) * radial;
+    const y = TREE_BASE + level * TREE_HEIGHT - 0.35 * (1 - level) ** 2 * radial;
+    point.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+    if (cardBounds.some(box => box.containsPoint(point))) continue;
+    positions.push(point.x, point.y, point.z);
+    color.copy(pale).lerp(random() < 0.41 ? amber : pearl, random()).toArray(colors, colors.length);
+    sizes.push(1.10 + random() * 1.26);
+    intensities.push(random() < 0.12 ? 1.20 + random() * 0.60 : 0.49 + random() * 0.56);
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('beadColor', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('beadSize', new THREE.Float32BufferAttribute(sizes, 1));
+  geometry.setAttribute('intensity', new THREE.Float32BufferAttribute(intensities, 1));
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uPixelRatio: { value: 1 }, uFade: { value: 1 }, uTime: { value: 0 } },
+    vertexShader: `
+      attribute vec3 beadColor;
+      attribute float beadSize;
+      attribute float intensity;
+      uniform float uPixelRatio;
+      uniform float uTime;
+      varying vec3 vColor;
+
+      void main() {
+        vec4 view = modelViewMatrix * vec4(position, 1.0);
+        vec3 outward = normalize(mat3(modelMatrix) * vec3(position.x, 0.0, position.z));
+        vec3 toCamera = normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz);
+        float facing = 0.5 + 0.5 * dot(outward, toCamera);
+        float shimmer = 0.94 + 0.06 * sin(uTime * 1.45 + position.y * 5.5 + position.z);
+        float starLight = pow(smoothstep(-8.3, 10.5, position.y), 2.0);
+        vColor = beadColor * intensity * shimmer * mix(0.31, 1.07, facing) * (1.0 + 0.21 * starLight);
+        gl_PointSize = beadSize * uPixelRatio * clamp(95.0 / -view.z, 0.91, 1.09);
+        gl_Position = projectionMatrix * view;
+      }
+    `,
+    fragmentShader: `
+      uniform float uFade;
+      varying vec3 vColor;
+
+      void main() {
+        float distance = length(gl_PointCoord - 0.5);
+        gl_FragColor = vec4(vColor, uFade * (1.0 - smoothstep(0.18, 0.49, distance)));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+  });
+  const lights = new THREE.Points(geometry, material);
+  lights.layers.enable(GLOW_LAYER);
+  return lights;
+}
+
+function makeGarlands(material) {
+  const positions = [];
+  const colors = [];
+  const sizes = [];
+  const intensities = [];
+  const gold = new THREE.Color(0xffd18a);
+
+  for (let band = 0; band < 6; band += 1) {
+    const count = 210 - band * 20;
+    for (let index = 0; index < count; index += 1) {
+      const progress = index / count;
+      const angle = progress * TAU + band * 0.48;
+      const height = 0.064 + band * 0.136 + progress * 0.037 + 0.005 * Math.sin(angle * 2);
+      const foot = 0.81 + 0.19 * THREE.MathUtils.smoothstep(height, 0, 0.17);
+      const radius = (0.070 + CROWN_RADIUS * (1 - height) ** 0.82) * foot * 1.07 + 0.08;
+      positions.push(Math.cos(angle) * radius, TREE_BASE + height * TREE_HEIGHT, Math.sin(angle) * radius);
+      gold.toArray(colors, colors.length);
+      sizes.push(1.17 + 0.21 * (0.5 + 0.5 * Math.sin(index * 2.37)));
+      intensities.push(0.31 + 0.13 * (0.5 + 0.5 * Math.sin(angle * 3 + band)));
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('beadColor', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('beadSize', new THREE.Float32BufferAttribute(sizes, 1));
+  geometry.setAttribute('intensity', new THREE.Float32BufferAttribute(intensities, 1));
+  return new THREE.Points(geometry, material);
+}
+
 function makeGlow(hue) {
   const canvas = document.createElement('canvas');
   canvas.width = 64;
   canvas.height = 64;
   const context = canvas.getContext('2d');
   const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gradient.addColorStop(0, `rgba(${hue},.85)`);
-  gradient.addColorStop(0.17, `rgba(${hue},.48)`);
-  gradient.addColorStop(0.48, `rgba(${hue},.12)`);
+  gradient.addColorStop(0, `rgba(${hue},.94)`);
+  gradient.addColorStop(0.26, `rgba(${hue},.76)`);
+  gradient.addColorStop(0.56, `rgba(${hue},.16)`);
   gradient.addColorStop(1, `rgba(${hue},0)`);
   context.fillStyle = gradient;
   context.fillRect(0, 0, 64, 64);
@@ -192,108 +269,123 @@ function makeGlow(hue) {
   return map;
 }
 
-function makeStar(glowMap) {
-  const group = new THREE.Group();
-  const front = [];
-  const colors = [];
-  const outline = [];
-  const shade = new THREE.Color();
-  const points = Array.from({ length: 10 }, (_, index) => {
-    const angle = Math.PI / 2 + index * TAU / 10;
-    const radius = index % 2 ? 0.49 : 1.35;
-    return [Math.cos(angle) * radius, Math.sin(angle) * radius, 0];
-  });
-  points.forEach((point, i) => {
-    front.push(0, 0, 0.4, ...point, ...points[(i + 1) % points.length]);
-    outline.push(new THREE.Vector3(...point));
-    const faces = [0xf8be5a, 0xffeaac, 0xc4893f, 0xffd17a];
-    for (const hex of [0xfff1c5, faces[i % 4], faces[(i + 1) % 4]]) {
-      shade.setHex(hex).toArray(colors, colors.length);
-    }
-  });
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(front, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  const surface = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, depthWrite: false });
-  const edge = new THREE.LineBasicMaterial({ color: 0xffe7a1, transparent: true, depthWrite: false });
-  const glow = new THREE.SpriteMaterial({ map: glowMap, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-  const halo = new THREE.Sprite(glow);
-  halo.scale.set(5.4, 5.4, 1);
-  halo.position.z = -0.16;
-  group.add(halo, new THREE.Mesh(geometry, surface), new THREE.LineLoop(
-    new THREE.BufferGeometry().setFromPoints(outline), edge,
-  ));
-  group.position.set(0, 10.85, 0);
-  group.userData = { surface, edge, glow };
-  return group;
-}
-
-function makeGround(random, glowMap) {
-  const group = new THREE.Group();
-  group.position.y = -9.92;
-  const positions = [];
-  for (let i = 0; i < 1750; i += 1) {
-    const angle = random() * TAU;
-    const ring = i % 3 === 0 ? 8.35 : i % 3 === 1 ? 7.5 : random() * 8.4;
-    const radius = ring + (random() - 0.5) * 0.22;
-    positions.push(Math.cos(angle) * radius, (random() - 0.5) * 0.2, Math.sin(angle) * radius);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  const dust = new THREE.PointsMaterial({ map: glowMap, size: 0.12, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-  const rim = new THREE.LineBasicMaterial({ color: 0xd7a357, transparent: true, depthWrite: false });
-  for (const radius of [7.54, 8.38]) {
-    const ring = Array.from({ length: 128 }, (_, i) => new THREE.Vector3(
-      radius * Math.cos(i / 128 * TAU), 0, radius * Math.sin(i / 128 * TAU),
-    ));
-    group.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ring), rim));
-  }
-  group.add(new THREE.Points(geometry, dust));
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowMap, transparent: true, opacity: 0.44, blending: THREE.AdditiveBlending, depthWrite: false,
-  }));
-  halo.scale.set(15, 2.4, 1);
-  group.add(halo);
-  group.userData = { dust, rim, halo };
-  return group;
+function makeGround() {
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(4.60, 0.050, 10, 240),
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0xf4a228).multiplyScalar(1.95),
+      transparent: true,
+    }),
+  );
+  ring.rotation.x = -Math.PI / 2 + 0.16;
+  ring.position.y = TREE_BASE - 0.90;
+  ring.layers.enable(GLOW_LAYER);
+  return ring;
 }
 
 function makeAtmosphere(random, map) {
-  const positions = [];
-  for (let i = 0; i < 390; i += 1) {
-    positions.push((random() - 0.5) * 47, (random() - 0.5) * 34, (random() - 0.5) * 20);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  return new THREE.Points(geometry, new THREE.PointsMaterial({
-    map, size: 0.18, transparent: true, opacity: 0.64, depthWrite: false, blending: THREE.AdditiveBlending,
-  }));
+  const sky = new THREE.Group();
+  [0.59, 0.83, 1.11].forEach((size, group) => {
+    const positions = [];
+    for (let i = 0; i < [126, 74, 23][group]; i += 1) {
+      positions.push((random() - 0.5) * 54, (random() - 0.5) * 34, -11 - random() * 16);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    sky.add(new THREE.Points(geometry, new THREE.PointsMaterial({
+      map, size, transparent: true, opacity: 0.56, depthWrite: false, blending: THREE.AdditiveBlending,
+    })));
+  });
+  return sky;
 }
 
-export function createTree(container, onAvailabilityChange) {
+function lightTree(scene) {
+  scene.add(new THREE.HemisphereLight(0xe4eee5, 0x06140e, 0.11));
+  const key = new THREE.DirectionalLight(0xffedd8, 1.75);
+  key.position.set(-6, 9, 7);
+  const rim = new THREE.DirectionalLight(0xa8dfe4, 0.30);
+  rim.position.set(7, 3.5, -7);
+  for (const light of [key, rim]) {
+    light.layers.enable(GLOW_LAYER);
+    scene.add(light);
+  }
+}
+
+function projectFrames(frames, camera, canvas, container) {
+  frames.updateWorldMatrix(true, true);
+  const bounds = canvas.getBoundingClientRect();
+  const stage = container.getBoundingClientRect();
+  const vertex = new THREE.Vector3();
+  return frames.children.map(card => {
+    const { width, height, depth } = card.geometry.parameters;
+    const corners = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([x, y]) => {
+      vertex.set(x * width / 2, y * height / 2, depth / 2).applyMatrix4(card.matrixWorld).project(camera);
+      return [
+        bounds.left - stage.left + (vertex.x + 1) * bounds.width / 2,
+        bounds.top - stage.top + (1 - vertex.y) * bounds.height / 2,
+        vertex.z,
+      ];
+    });
+    const [topLeft, topRight, bottomLeft, bottomRight] = corners;
+    const winding = (topRight[0] - topLeft[0]) * (bottomLeft[1] - topLeft[1])
+      - (topRight[1] - topLeft[1]) * (bottomLeft[0] - topLeft[0]);
+    return {
+      corners: winding >= 0 ? [topLeft, topRight, bottomLeft] : [topRight, topLeft, bottomRight],
+      depth: (topLeft[2] + bottomRight[2]) / 2,
+    };
+  });
+}
+
+export function createTree(container, onAvailabilityChange, onPhotoFrame) {
   // A quick capability check also handles browsers that can open the album but cannot render WebGL.
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'high-performance' });
   } catch {
     onAvailabilityChange(false);
-    return { setScattered() {}, rotate() {} };
+    return { setScattered() {}, setPhotos() {}, rotate() {} };
   }
   container.append(renderer.domElement);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.03;
   const scene = new THREE.Scene();
-  const camera = new THREE.OrthographicCamera(-17, 17, 13, -13, 0.1, 110);
-  camera.position.set(0, 7.8, 39);
-  camera.lookAt(0, 0.5, 0);
+  const focus = new THREE.Vector3(0, 0.85, 0);
+  const camera = new THREE.PerspectiveCamera(14.44, 1.6, 0.1, 140);
+  camera.position.set(0, 3.5, 95);
+  camera.lookAt(focus);
+  camera.updateMatrixWorld();
+  const cameraDistance = camera.position.distanceTo(focus);
   const tree = new THREE.Group();
   const random = createRandom(120525);
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const cloud = makeCloud(random, window.matchMedia('(max-width: 850px)').matches);
-  const glowMap = makeGlow('255,204,111');
-  const star = makeStar(glowMap);
-  const ground = makeGround(random, glowMap);
-  const atmosphere = makeAtmosphere(random, makeGlow('212,232,170'));
-  tree.add(cloud);
-  scene.add(tree, star, ground, atmosphere);
+  const compact = window.matchMedia('(max-width: 850px)').matches;
+  const supportsInstancing = renderer.capabilities.isWebGL2 || renderer.extensions.has('ANGLE_instanced_arrays');
+  const ornaments = makeOrnaments(createRandom(51423), {
+    crownRadius, photoAnchorRadius, baseY: TREE_BASE, height: TREE_HEIGHT, supportsInstancing,
+  });
+  const cloud = makeCloud(random, compact, ornaments.cardBounds);
+  const branchLights = makeBranchLights(createRandom(91423), compact, ornaments.cardBounds);
+  const garlands = makeGarlands(branchLights.material);
+  const ground = makeGround();
+  const atmosphere = makeAtmosphere(createRandom(87717), makeGlow('165,176,144'));
+  const starLight = new THREE.SpotLight(0xffca80, 5.5, TREE_HEIGHT + 3, 0.68, 0.96, 2);
+  starLight.position.copy(ornaments.star.position);
+  starLight.target.position.y = TREE_BASE;
+  starLight.layers.enable(GLOW_LAYER);
+  tree.add(cloud, branchLights, garlands, ornaments.group, starLight, starLight.target);
+  scene.add(tree, ground, atmosphere);
+  lightTree(scene);
+  const hdr = supportsHDR(renderer);
+  const bloom = hdr ? makeSelectiveBloom(renderer, scene, camera, ornaments.occluders) : null;
+
+  let environmentMap;
+  function updateReflections() {
+    if (!hdr) return;
+    environmentMap?.dispose();
+    environmentMap = makeStudioEnvironment(renderer);
+    scene.environment = environmentMap.texture;
+  }
+  updateReflections();
 
   let target = 0;
   let blend = 0;
@@ -303,22 +395,22 @@ export function createTree(container, onAvailabilityChange) {
   let previous = performance.now();
   let renderId;
   let unavailable = false;
+  let lastPhotoBlend = -1;
 
   function resize() {
-    const { clientWidth: width, clientHeight: height } = container;
+    const { clientWidth: width, clientHeight: height } = renderer.domElement;
     if (!width || !height || unavailable) return;
     const pixelRatio = Math.min(devicePixelRatio || 1, 1.55);
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
-    const aspect = width / height;
-    const viewHeight = Math.max(25.6, 18.1 / aspect);
-    camera.left = -viewHeight * aspect / 2;
-    camera.right = -camera.left;
-    camera.top = viewHeight / 2;
-    camera.bottom = -camera.top;
+    camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    cloud.material.uniforms.uScale.value = height * pixelRatio / viewHeight;
-    cloud.material.uniforms.uSpread.value = THREE.MathUtils.clamp(viewHeight * aspect / 33, 0.62, 1.26);
+    cloud.material.uniforms.uPixelRatio.value = pixelRatio;
+    branchLights.material.uniforms.uPixelRatio.value = pixelRatio;
+    bloom?.setSize(renderer.domElement.width, renderer.domElement.height);
+    const visibleAspect = Math.min(width, container.clientWidth) / height;
+    const viewWidth = 2 * cameraDistance * visibleAspect / camera.projectionMatrix.elements[5];
+    cloud.material.uniforms.uSpread.value = THREE.MathUtils.clamp(viewWidth / 36, 0.62, 1.08);
   }
 
   function render(now) {
@@ -327,22 +419,30 @@ export function createTree(container, onAvailabilityChange) {
     const motion = !reduced.matches;
     if (motion) clock += dt;
     blend = motion ? THREE.MathUtils.damp(blend, target, 4.7, dt) : target;
-    if (motion) azimuth += dt * (0.19 - blend * 0.13);
+    if (Math.abs(blend - target) < 0.009) blend = target;
+    if (motion) azimuth += dt * (0.085 - blend * 0.04);
     tree.rotation.y = azimuth;
     tree.rotation.x = THREE.MathUtils.damp(tree.rotation.x, tilt, 9, dt);
-    star.rotation.y = Math.sin(clock * 0.72) * 0.24;
-    star.position.y = 10.85 + Math.sin(clock * 1.35) * 0.11 + blend * 0.75;
-    star.scale.setScalar(1 - blend * 0.13);
-    star.userData.surface.opacity = 1 - blend * 0.22;
-    star.userData.edge.opacity = 0.94 - blend * 0.24;
-    star.userData.glow.opacity = 0.79 - blend * 0.24;
-    ground.userData.dust.opacity = 0.78 - blend * 0.39;
-    ground.userData.rim.opacity = 0.49 - blend * 0.25;
-    ground.userData.halo.material.opacity = 0.35 - blend * 0.19;
-    atmosphere.rotation.y = clock * 0.025;
+    if (blend !== lastPhotoBlend) {
+      const progress = THREE.MathUtils.smoothstep(blend, 0.035, 0.96);
+      const moving = blend > 0 && progress < 1;
+      ornaments.frames.visible = blend === 0;
+      onPhotoFrame(progress, moving ? projectFrames(ornaments.frames, camera, renderer.domElement, container) : null);
+      lastPhotoBlend = blend;
+    }
+    const decoration = 1 - THREE.MathUtils.smoothstep(blend, 0.06, 0.66);
+    ornaments.setScale(decoration);
+    starLight.intensity = 5.5 * decoration;
+    branchLights.visible = decoration > 0;
+    garlands.visible = branchLights.visible;
+    garlands.rotation.y = clock * 0.19;
+    branchLights.material.uniforms.uFade.value = decoration;
+    branchLights.material.uniforms.uTime.value = clock;
+    ground.material.opacity = 0.97 - blend * 0.76;
     cloud.material.uniforms.uMix.value = blend;
     cloud.material.uniforms.uTime.value = clock;
-    renderer.render(scene, camera);
+    if (bloom) bloom.render();
+    else renderer.render(scene, camera);
     renderId = requestAnimationFrame(render);
   }
 
@@ -356,6 +456,8 @@ export function createTree(container, onAvailabilityChange) {
   });
   renderer.domElement.addEventListener('webglcontextrestored', () => {
     unavailable = false;
+    lastPhotoBlend = -1;
+    updateReflections();
     onAvailabilityChange(true);
     resize();
     previous = performance.now();
@@ -365,7 +467,11 @@ export function createTree(container, onAvailabilityChange) {
   renderId = requestAnimationFrame(render);
 
   return {
-    setScattered(value) { target = Number(value); },
+    setPhotos: ornaments.setPhotos,
+    setScattered(value) {
+      target = Number(value);
+      lastPhotoBlend = -1;
+    },
     rotate(x, y) {
       azimuth += x * 0.008;
       tilt = THREE.MathUtils.clamp(tilt + y * 0.003, -0.42, 0.42);
