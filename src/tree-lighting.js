@@ -89,20 +89,27 @@ export function makeSelectiveBloom(renderer, scene, camera, occluders) {
       uBase: { value: base.texture },
       uBloom: { value: blurY.texture },
       uBackground: { value: new THREE.Color(0x001711) },
+      uBloomStrength: { value: 0.52 },
+      uWashColor: { value: new THREE.Color(0x001711) },
+      uWashStrength: { value: 0.0 },
     },
     vertexShader: screenVertex,
     fragmentShader: `
       uniform sampler2D uBase;
       uniform sampler2D uBloom;
       uniform vec3 uBackground;
+      uniform float uBloomStrength;
+      uniform vec3 uWashColor;
+      uniform float uWashStrength;
       varying vec2 vUv;
 
       void main() {
         vec4 base = texture2D(uBase, vUv);
         vec3 glow = texture2D(uBloom, vUv).rgb;
-        gl_FragColor = vec4(base.rgb + glow * 0.52, 1.0);
+        gl_FragColor = vec4(base.rgb + glow * uBloomStrength, 1.0);
         #include <tonemapping_fragment>
-        gl_FragColor.rgb += uBackground * (1.0 - base.a);
+        vec3 bg = mix(uBackground, uWashColor, uWashStrength * (0.35 + 0.65 * (1.0 - vUv.y)));
+        gl_FragColor.rgb += bg * (1.0 - base.a);
         #include <colorspace_fragment>
       }
     `,
@@ -126,19 +133,30 @@ export function makeSelectiveBloom(renderer, scene, camera, occluders) {
       blurX.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
       blurY.setSize(blurX.width, blurX.height);
     },
+    setBloomStrength(value) {
+      compositeMaterial.uniforms.uBloomStrength.value = value;
+    },
+    setWash(color, strength) {
+      if (color) compositeMaterial.uniforms.uWashColor.value.copy(color);
+      compositeMaterial.uniforms.uWashStrength.value = strength;
+    },
     render() {
       renderer.setRenderTarget(base);
       renderer.render(scene, camera);
       const cameraMask = camera.layers.mask;
       // Matte ornaments still occlude the bright objects in the light pass.
       camera.layers.set(GLOW_LAYER);
-      occluders.forEach(mesh => { mesh.material = blocker; });
+      occluders.forEach(mesh => {
+        if (!mesh.userData.inFocus) mesh.material = blocker;
+      });
       try {
         renderer.setRenderTarget(highlights);
         renderer.render(scene, camera);
       } finally {
         camera.layers.mask = cameraMask;
-        occluders.forEach((mesh, index) => { mesh.material = originals[index]; });
+        occluders.forEach((mesh, index) => {
+          if (!mesh.userData.inFocus) mesh.material = originals[index];
+        });
       }
       blur(highlights, blurX, 2.0 / base.width, 0, 0.82);
       blur(blurX, blurY, 0, 2.0 / base.height, -1);

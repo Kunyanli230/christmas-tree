@@ -9,70 +9,68 @@
     <title>冬日留影 · 圣诞回忆相册</title>
   </head>
   <body>
-    <div class="app" id="app" data-state="tree">
-      <header class="masthead">
+    <div id="scene" aria-label="互动粒子圣诞树"></div>
+    <p class="scene-note" id="scene-note" hidden>当前设备无法显示 3D 圣诞树，仍可通过编辑相册管理回忆。</p>
+    <div id="scrim" aria-hidden="true"></div>
+    <div id="drop" aria-hidden="true">松开鼠标，替换树上的照片</div>
+
+    <div id="ui">
+      <header class="top">
         <div class="brand">
           <span class="brand-mark"><i data-icon="trees"></i></span>
           <span>冬日留影<small>WINTER KEEPSAKES</small></span>
         </div>
-        <nav class="tools" aria-label="相册工具">
-          <button class="tool icon-button" id="music-button" type="button" aria-label="播放音乐" title="播放音乐" aria-pressed="false">
-            <i data-icon="volume-off"></i>
-          </button>
-          <button class="tool icon-button" id="camera-button" type="button" aria-label="启用手势" title="启用手势" aria-pressed="false">
-            <i data-icon="hand"></i>
-          </button>
-          <button class="tool edit-button" id="edit-button" type="button">
-            <i data-icon="images"></i><span>编辑相册</span>
-          </button>
+        <nav class="controls" aria-label="相册控制">
+          <button id="edit-button" type="button">相册</button>
+          <button id="camera-button" type="button">手势</button>
+          <button id="music-button" type="button">音乐</button>
+          <button id="state-button" type="button">展开</button>
+          <button id="auto-button" type="button">自动播放</button>
         </nav>
       </header>
 
-      <main class="hero">
-        <section class="intro" aria-labelledby="page-title">
-          <p class="eyebrow"><i data-icon="sparkle"></i> 圣诞回忆相册</p>
-          <h1 id="page-title">把回忆，<br /><span>藏进圣诞树</span></h1>
-          <p class="intro-copy" id="intro-copy">轻触散开星光，翻开藏在树里的拍立得。<br class="desktop-break" />把想留住的冬日瞬间，放进属于你的相册。</p>
-          <button class="primary-button" id="toggle-mode" type="button" aria-pressed="false" aria-controls="photo-gallery">
-            <i data-icon="sparkles"></i><span>散开星光</span><i class="button-arrow" data-icon="arrow-up-right"></i>
-          </button>
-        </section>
+      <div id="cameraBox" aria-label="手势识别预览">
+        <video id="gesture-video" autoplay muted playsinline></video>
+        <div class="camshade"></div>
+        <div class="camtag">HAND TRACKING</div>
+        <div id="camState" class="camstate"></div>
+        <div class="camprog"><i id="camProg"></i></div>
+        <div id="handcursor"></div>
+      </div>
 
-        <section class="stage" id="stage" aria-label="互动粒子圣诞树">
-          <div class="scene" id="scene" aria-hidden="true"></div>
-          <div class="photos" id="photo-gallery" aria-label="拍立得相框" inert></div>
-          <p class="scene-note" id="scene-note" hidden>当前设备无法显示粒子动画，仍可打开相册。</p>
-        </section>
-      </main>
-
-      <footer class="status-bar">
-        <div class="hints" aria-label="操作提示">
-          <span><i data-icon="move-horizontal"></i>拖动旋转</span>
-          <span><i data-icon="mouse"></i><span id="toggle-hint">双击场景切换</span></span>
-        </div>
-        <div class="mode-status" role="status"><span class="status-dot"></span><span id="mode-label">圣诞树聚合态</span></div>
-      </footer>
-      <div class="message" id="message" role="status" hidden></div>
-      <video id="gesture-video" class="gesture-video" playsinline autoplay muted aria-hidden="true"></video>
-    </div>
-
-    <dialog class="viewer" id="viewer" aria-label="拍立得照片详情">
-      <div class="viewer-content">
-        <button type="button" class="icon-button close-button" data-close="viewer" aria-label="关闭照片"><i data-icon="x"></i></button>
-        <figure class="viewer-photo">
-          <img id="viewer-image" alt="" />
-          <figcaption>
-            <span id="viewer-index" class="viewer-index"></span>
-            <h2 id="viewer-title"></h2>
-            <p id="viewer-description"></p>
-          </figcaption>
-        </figure>
-        <div class="viewer-nav">
-          <button type="button" class="icon-button" id="previous-photo" aria-label="上一张"><i data-icon="chevron-left"></i></button>
-          <button type="button" class="icon-button" id="next-photo" aria-label="下一张"><i data-icon="chevron-right"></i></button>
+      <div id="focusInfo">
+        <div id="focusNav">
+          <button id="prevBtn" type="button" aria-label="上一张">←</button>
+          <span id="focusIdx"></span>
+          <button id="nextBtn" type="button" aria-label="下一张">→</button>
+          <button id="closeBtn" type="button">返回</button>
         </div>
       </div>
-    </dialog>
+
+      <div id="rail" aria-label="回忆导航"></div>
+
+      <aside id="memo" aria-label="拍立得故事">
+        <p id="memoNote"></p>
+      </aside>
+
+      <div id="status">TREE / MEMORY 01—25</div>
+      <div id="hint"><span>拖动旋转</span><b>·</b><span>滚轮缩放</span><b>·</b><span>点击照片聚焦</span><b>·</b><span>点击空白展开</span></div>
+    </div>
+
+    <div id="intro">
+      <div class="introInner">
+        <div class="introKicker">WINTER KEEPSAKES · 圣诞回忆相册</div>
+        <h1><span>把回忆，</span><em>藏进圣诞树</em></h1>
+        <div class="orn">✦</div>
+        <div class="introText">一棵收藏冬日瞬间的 3D 圣诞记忆树。<br>轻触散开星光，或张开手掌，让拍立得进入环形记忆轨道。</div>
+        <div class="introButtons">
+          <button class="primary" id="enter" type="button">进入相册</button>
+          <button id="enterGesture" type="button">手势模式</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" role="status" aria-live="polite"></div>
 
     <dialog class="editor" id="editor" aria-labelledby="editor-title">
       <div class="editor-inner">
@@ -95,7 +93,7 @@
               <label for="photo-title">照片标题</label>
               <input id="photo-title" type="text" maxlength="32" required />
               <label for="photo-description">文字说明</label>
-              <textarea id="photo-description" rows="4" maxlength="220"></textarea>
+              <textarea id="photo-description" rows="6" maxlength="2000"></textarea>
             </div>
           </div>
           <p class="editor-status" id="editor-status" role="status"></p>
@@ -106,6 +104,7 @@
         </form>
       </div>
     </dialog>
+
     <audio id="music" loop preload="none" src="./audio/christmas.mp3"></audio>
     <script type="module" src="/src/main.js"></script>
   </body>
